@@ -3,10 +3,9 @@
 // Simon Squeaks: a memory game. Makoto performs a growing sequence of poses
 // on the canvas while the matching pads light up below; the player echoes the
 // sequence back by pressing the pads in order. One completed round is one
-// point, which keeps the pace far under the envelope's 0.5 points/s cap, and
-// every pad press counts as an input so inputs always exceeds score. The run
-// ends on the first wrong press, at a perfect 15 rounds, or once 100 seconds
-// have elapsed — comfortably inside the 120s duration ceiling.
+// point and the sequence only ever grows, so the run goes until the first
+// wrong press. Walking away ends it too: 15 seconds without a press during
+// the player's turn finishes the run with the score kept.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FrameName } from "@/game/atlas.generated";
@@ -19,8 +18,7 @@ const SHOW_MS = 550; // how long each sequence step stays lit
 const GAP_MS = 180; // dark gap between sequence steps
 const PRESS_MS = 300; // flash after a correct press
 const NEXT_ROUND_MS = 600; // breather before the next round plays
-const MAX_ROUNDS = 15;
-const TIME_LIMIT_MS = 100_000;
+const IDLE_CUTOFF_MS = 15_000; // no press this long on the player's turn ends the run
 
 type Pad = { label: string; color: string; pose: FrameName };
 
@@ -42,27 +40,42 @@ export default function SimonSqueaks({ sheet, reportScore, finish }: GameProps) 
   const sequenceRef = useRef<number[]>([]);
   const progressRef = useRef(0);
   const scoreRef = useRef(0);
-  const inputsRef = useRef(0);
   const finishedRef = useRef(false);
   const timeoutsRef = useRef<Set<number>>(new Set());
+  // The player's-turn idle timer; restarted on every press.
+  const idleTimerRef = useRef<number | null>(null);
 
   // Every timeout goes through here so unmount can sweep them all.
-  const schedule = useCallback((fn: () => void, ms: number): void => {
+  const schedule = useCallback((fn: () => void, ms: number): number => {
     const id = window.setTimeout(() => {
       timeoutsRef.current.delete(id);
       fn();
     }, ms);
     timeoutsRef.current.add(id);
+    return id;
+  }, []);
+
+  const clearIdle = useCallback((): void => {
+    if (idleTimerRef.current === null) return;
+    window.clearTimeout(idleTimerRef.current);
+    timeoutsRef.current.delete(idleTimerRef.current);
+    idleTimerRef.current = null;
   }, []);
 
   const endRun = useCallback((): void => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    clearIdle();
     setLitPad(null);
     setPose("idleFront1");
     setPhase("over");
-    finish(scoreRef.current, inputsRef.current);
-  }, [finish]);
+    finish(scoreRef.current);
+  }, [finish, clearIdle]);
+
+  const armIdle = useCallback((): void => {
+    clearIdle();
+    idleTimerRef.current = schedule(endRun, IDLE_CUTOFF_MS);
+  }, [clearIdle, schedule, endRun]);
 
   // Play the current sequence: light each pad and strike its pose, then hand
   // control to the player.
@@ -83,8 +96,9 @@ export default function SimonSqueaks({ sheet, reportScore, finish }: GameProps) 
     schedule(() => {
       progressRef.current = 0;
       setPhase("input");
+      armIdle();
     }, sequence.length * (SHOW_MS + GAP_MS));
-  }, [schedule]);
+  }, [schedule, armIdle]);
 
   const startRound = useCallback((): void => {
     sequenceRef.current.push(Math.floor(Math.random() * PADS.length));
@@ -94,7 +108,6 @@ export default function SimonSqueaks({ sheet, reportScore, finish }: GameProps) 
 
   const handlePad = (pad: number): void => {
     if (phase !== "input" || finishedRef.current) return;
-    inputsRef.current += 1;
     if (pad !== sequenceRef.current[progressRef.current]) {
       endRun();
       return;
@@ -109,37 +122,34 @@ export default function SimonSqueaks({ sheet, reportScore, finish }: GameProps) 
     if (progressRef.current === sequenceRef.current.length) {
       scoreRef.current += 1;
       reportScore(scoreRef.current);
-      if (scoreRef.current >= MAX_ROUNDS) {
-        endRun();
-        return;
-      }
-      // Lock the pads during the breather so stray taps don't count.
+      // The turn is over: lock the pads during the breather so stray taps
+      // don't count, and stop the idle clock until the next input phase.
+      clearIdle();
       setPhase("show");
       schedule(startRound, NEXT_ROUND_MS);
+    } else {
+      armIdle();
     }
   };
 
   // Start the run on mount. Resetting the refs first makes a strict-mode
-  // remount restart cleanly instead of doubling the sequence. The time limit
-  // is a scheduled cutoff, so even an abandoned run ends inside the envelope.
+  // remount restart cleanly instead of doubling the sequence.
   //
   // This game drives itself on timers rather than the shared loop, so it opens
   // the pre-roll (SPEC §13.3.1) itself: the first sequence waits out the count
-  // with Makoto idling and the pads already dark, and the cutoff waits with it
-  // so the count never eats into the player's hundred seconds.
+  // with Makoto idling and the pads already dark.
   useEffect(() => {
     sequenceRef.current = [];
     progressRef.current = 0;
     scoreRef.current = 0;
-    inputsRef.current = 0;
+    idleTimerRef.current = null;
     schedule(startRound, MINIGAME_COUNTDOWN_MS);
-    schedule(endRun, MINIGAME_COUNTDOWN_MS + TIME_LIMIT_MS);
     const timeouts = timeoutsRef.current;
     return () => {
       for (const id of timeouts) clearTimeout(id);
       timeouts.clear();
     };
-  }, [startRound, schedule, endRun]);
+  }, [startRound, schedule]);
 
   // Repaint whenever the pose or lit pad changes; a wash of the pad's color
   // behind Makoto ties the canvas to the pad grid.

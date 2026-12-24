@@ -42,7 +42,6 @@ export default function SnackCatch({ sheet, reportScore, finish }: GameProps) {
     if (!canvas || !ctx) return;
 
     let score = 0;
-    let inputs = 0;
     let elapsed = 0;
     let petX = GAME_W / 2;
     let targetX: number | null = null;
@@ -51,17 +50,11 @@ export default function SnackCatch({ sheet, reportScore, finish }: GameProps) {
     let nextSpawn = 700;
     let eatUntil = 0; // chomp flash after a catch
     let dizzyUntil = 0; // wobble after junk
-    let lastMoveInput = 0;
 
     const pointerTarget = (event: PointerEvent): void => {
       if (!armed()) return;
       const rect = canvas.getBoundingClientRect();
       targetX = ((event.clientX - rect.left) / rect.width) * GAME_W;
-      // A held drag is one gesture; count it as an input at most 10×/s.
-      if (elapsed - lastMoveInput > 100) {
-        lastMoveInput = elapsed;
-        inputs += 1;
-      }
     };
     const onKey = (event: KeyboardEvent): void => {
       if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
@@ -69,7 +62,6 @@ export default function SnackCatch({ sheet, reportScore, finish }: GameProps) {
         if (!armed()) return;
         heldDirection = event.code === "ArrowLeft" ? -1 : 1;
         targetX = null;
-        inputs += 1;
       }
     };
     const onKeyUp = (event: KeyboardEvent): void => {
@@ -152,7 +144,7 @@ export default function SnackCatch({ sheet, reportScore, finish }: GameProps) {
 
       if (elapsed >= RUN_MS) {
         stop();
-        finish(score, inputs);
+        finish(score);
       }
     });
 

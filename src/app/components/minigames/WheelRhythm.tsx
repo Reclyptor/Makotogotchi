@@ -32,7 +32,6 @@ export default function WheelRhythm({ sheet, reportScore, finish }: GameProps) {
     if (!canvas || !ctx) return;
 
     let score = 0;
-    let inputs = 0;
     let momentum = 0;
     let sparkAngle = Math.PI; // Start at 6 o'clock so the first pass is honest.
     let wheelPhase = 0; // Accumulates spin so the spoke animation tracks speed.
@@ -41,9 +40,6 @@ export default function WheelRhythm({ sheet, reportScore, finish }: GameProps) {
 
     const tap = (): void => {
       if (!armed()) return;
-      // Every gesture counts as an input, scoring or not, so the server-side
-      // inputs >= score invariant holds by construction.
-      inputs += 1;
       const wrapped = ((sparkAngle % TWO_PI) + TWO_PI) % TWO_PI;
       const inWindow = wrapped <= WINDOW_RAD || wrapped >= TWO_PI - WINDOW_RAD;
       if (inWindow) {
@@ -121,7 +117,7 @@ export default function WheelRhythm({ sheet, reportScore, finish }: GameProps) {
 
       if (elapsed >= RUN_MS) {
         stop();
-        finish(score, inputs);
+        finish(score);
       }
     });
 

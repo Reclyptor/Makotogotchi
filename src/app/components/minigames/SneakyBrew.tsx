@@ -75,7 +75,7 @@ export default function SneakyBrew({ sheet, reportScore, finish }: GameProps) {
       const stepped = advance(brew, dtMs, { pressed, live: armed() }, Math.random);
       brew = stepped.brew;
       if (stepped.events.some((event) => event.kind === "poured")) reportScore(brew.score);
-      const { pot, score, inputs, brewing, smashedMs, pourMs } = brew;
+      const { pot, score, brewing, smashedMs, pourMs } = brew;
 
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = "#1d1825";
@@ -122,7 +122,7 @@ export default function SneakyBrew({ sheet, reportScore, finish }: GameProps) {
 
       if (elapsed >= RUN_MS) {
         stop();
-        finish(score, inputs);
+        finish(score);
       }
     });
 

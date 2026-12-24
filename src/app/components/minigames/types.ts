@@ -7,8 +7,8 @@ export type GameProps = {
   /** Report the current score whenever it changes; the Shell throttles the
    * broadcast to the server's 2s guard. */
   reportScore: (score: number) => void;
-  /** End the run exactly once with the final score and total input count. */
-  finish: (score: number, inputs: number) => void;
+  /** End the run exactly once with the final score. */
+  finish: (score: number) => void;
 };
 
 /** A number in [0, 1), like Math.random — injected so game rules are testable. */

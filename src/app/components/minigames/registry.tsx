@@ -1,5 +1,5 @@
 // The client-side game roster: which component runs each MinigameId and the
-// one-line control hint under its canvas. Titles, emoji, and envelopes live
+// one-line control hint under its canvas. Titles, emoji, and reward curves live
 // in src/sim/minigames.ts — this file only binds ids to implementations.
 
 import type { ComponentType } from "react";

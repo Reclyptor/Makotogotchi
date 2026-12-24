@@ -21,8 +21,6 @@ import { MINIGAME_COUNTDOWN_MS } from "@/sim/minigames";
 import type { GameProps } from "./types";
 
 const CANVAS_H = 92;
-const MAX_ROUNDS = 25;
-const TIME_LIMIT_MS = 55_000;
 
 // The window she gives Makoto, and how fast it closes as the pet keeps up.
 const START_WINDOW_MS = 1900;
@@ -49,7 +47,6 @@ export default function NatsumiSays({ sheet, reportScore, finish }: GameProps) {
   const [pressed, setPressed] = useState<number | null>(null);
 
   const scoreRef = useRef(0);
-  const inputsRef = useRef(0);
   const orderRef = useRef<number | null>(null);
   const windowRef = useRef(START_WINDOW_MS);
   const finishedRef = useRef(false);
@@ -66,18 +63,15 @@ export default function NatsumiSays({ sheet, reportScore, finish }: GameProps) {
     return id;
   }, []);
 
-  const endRun = useCallback(
-    (turnedIntoASausage: boolean): void => {
-      if (finishedRef.current) return;
-      finishedRef.current = true;
-      window.clearTimeout(windowTimerRef.current);
-      orderRef.current = null;
-      setOrder(null);
-      setSausaged(turnedIntoASausage);
-      finish(scoreRef.current, inputsRef.current);
-    },
-    [finish],
-  );
+  const endRun = useCallback((): void => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    window.clearTimeout(windowTimerRef.current);
+    orderRef.current = null;
+    setOrder(null);
+    setSausaged(true);
+    finish(scoreRef.current);
+  }, [finish]);
 
   const giveOrder = useCallback((): void => {
     if (finishedRef.current) return;
@@ -88,16 +82,15 @@ export default function NatsumiSays({ sheet, reportScore, finish }: GameProps) {
     setRound((current) => current + 1);
     window.clearTimeout(windowTimerRef.current);
     // Hesitating is the same as disobeying.
-    windowTimerRef.current = schedule(() => endRun(true), windowRef.current);
+    windowTimerRef.current = schedule(endRun, windowRef.current);
   }, [schedule, endRun]);
 
   const obey = (pad: number): void => {
     if (orderRef.current === null || finishedRef.current) return;
-    inputsRef.current += 1;
     setPressed(pad);
     schedule(() => setPressed((current) => (current === pad ? null : current)), PRESS_FLASH_MS);
     if (pad !== orderRef.current) {
-      endRun(true);
+      endRun();
       return;
     }
     window.clearTimeout(windowTimerRef.current);
@@ -107,28 +100,22 @@ export default function NatsumiSays({ sheet, reportScore, finish }: GameProps) {
     scoreRef.current += 1;
     reportScore(scoreRef.current);
     windowRef.current = Math.max(MIN_WINDOW_MS, windowRef.current - WINDOW_STEP_MS);
-    if (scoreRef.current >= MAX_ROUNDS) {
-      endRun(false);
-      return;
-    }
     schedule(giveOrder, BEAT_MS);
   };
 
-  // Start after the pre-roll (SPEC §13.3.1), with the cutoff waiting with it
-  // so the count never eats into the run.
+  // Start after the pre-roll (SPEC §13.3.1). The run is endless; only a miss
+  // or a lapsed window ends it.
   useEffect(() => {
     scoreRef.current = 0;
-    inputsRef.current = 0;
     windowRef.current = START_WINDOW_MS;
     schedule(giveOrder, MINIGAME_COUNTDOWN_MS);
-    schedule(() => endRun(false), MINIGAME_COUNTDOWN_MS + TIME_LIMIT_MS);
     const timeouts = timeoutsRef.current;
     return () => {
       for (const id of timeouts) clearTimeout(id);
       timeouts.clear();
       window.clearTimeout(windowTimerRef.current);
     };
-  }, [schedule, giveOrder, endRun]);
+  }, [schedule, giveOrder]);
 
   // Repaint on every state change: Natsumi giving the order, Makoto obeying
   // it, and — if it went badly — the plate.

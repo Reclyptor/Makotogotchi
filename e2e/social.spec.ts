@@ -1,7 +1,6 @@
 // E2E for the social and economy layers: reactions ripple across contexts,
 // the shop gates on coins and reflects communal purchases, and the minigame
-// runs its full spectated arc — including the short-run (collision) path
-// that once returned "implausible".
+// runs its full spectated arc — including the short-run (collision) path.
 //
 // Every test that plays a minigame lives in THIS file. The pet is shared and
 // PLAY carries a global cooldown, so two spec files racing for a run would
@@ -9,7 +8,6 @@
 
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Locator } from "@playwright/test";
-import { MINIGAME_COUNTDOWN_MS } from "@/sim/minigames";
 
 const seedCoins = (caretakerId: string, coins: number): void => {
   execFileSync("docker", [
@@ -23,11 +21,6 @@ const seedCoins = (caretakerId: string, coins: number): void => {
   ]);
 };
 
-// A run must outlast the pre-roll the server deducts before it scores the
-// result (SPEC §13.3.1, `plausibleRun`), or a four-second run reads as one
-// second of play and a seven-point score comes back implausible. Imported
-// rather than hardcoded so the test moves if the countdown does.
-const RECORD_RUN_MS = MINIGAME_COUNTDOWN_MS + 4000;
 const RECORD_RUN_SCORE = 7;
 
 /**
@@ -38,10 +31,7 @@ const RECORD_RUN_SCORE = 7;
 const playOnce = async (request: APIRequestContext): Promise<{ ok: boolean; status: number }> => {
   const start = await request.post("/api/play", { data: { phase: "start", game: "dustdash" } });
   if (!start.ok()) return { ok: false, status: start.status() };
-  await new Promise((resolve) => setTimeout(resolve, RECORD_RUN_MS));
-  const finish = await request.post("/api/play", {
-    data: { phase: "finish", score: RECORD_RUN_SCORE, inputs: RECORD_RUN_SCORE + 1 },
-  });
+  const finish = await request.post("/api/play", { data: { phase: "finish", score: RECORD_RUN_SCORE } });
   return { ok: finish.ok(), status: finish.status() };
 };
 
@@ -275,7 +265,7 @@ test.describe("social and economy", () => {
     await expect(dialog.getByText("🎉")).toBeVisible({ timeout: 10_000 });
 
     // Hand the session back rather than letting it expire on its TTL.
-    await playerPage.request.post("/api/play", { data: { phase: "finish", score: 0, inputs: 0 } });
+    await playerPage.request.post("/api/play", { data: { phase: "finish", score: 0 } });
     await player.close();
     await fan.close();
   });
@@ -357,13 +347,12 @@ test.describe("minigame touch handling", () => {
     expect(await touchstartPrevented(pad)).toBe(false);
 
     // Pads are inert until the sequence has played. A real touch tap then
-    // either advances the round or, on the wrong pad, ends the run (so soon
-    // that the server calls it implausible, which is fine here) — both only
+    // either advances the round or, on the wrong pad, ends the run — both only
     // happen if the click survived.
     await expect(pad).not.toHaveAttribute("aria-disabled", "true", { timeout: 15_000 });
     await pad.tap();
     await expect(dialog.getByText("Round 2").or(dialog.getByRole("button", { name: "Done" }))).toBeVisible({ timeout: 5_000 });
 
-    await page.request.post("/api/play", { data: { phase: "finish", score: 0, inputs: 0 } });
+    await page.request.post("/api/play", { data: { phase: "finish", score: 0 } });
   });
 });

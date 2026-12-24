@@ -3,9 +3,8 @@
 // button back in; the randomness is injected so the rules can be played by a
 // test exactly as a player would.
 //
-// The pot's fill rate is the one rule the server's envelope is derived from,
-// so it lives beside that envelope in the sim (`SNEAKY_BREW`) and is read from
-// there. A perfect player brews at that rate almost the whole run: Natsumi only
+// The pot's fill rate lives in the sim (`SNEAKY_BREW`) and is read from there.
+// A perfect player brews at that rate almost the whole run: Natsumi only
 // smashes a pot that is brewing at the instant she arrives, and her walk-in is
 // in plain view.
 
@@ -30,10 +29,8 @@ export type Brew = {
   pot: number;
   /** Cups poured — the run's score. */
   score: number;
-  /** Presses and releases, each a deliberate act toward the inputs floor. */
-  inputs: number;
-  /** Whether the current press has been counted. A press begun during the
-   *  pre-roll still brews, and counts, the moment the count ends. */
+  /** Whether a press is in progress. One begun during the pre-roll still
+   *  brews the moment the count ends. */
   holding: boolean;
   /** Whether the pot filled on the last step. */
   brewing: boolean;
@@ -58,7 +55,6 @@ const between = ([low, high]: readonly [number, number], rng: Rng): number => lo
 export const createBrew = (rng: Rng): Brew => ({
   pot: 0,
   score: 0,
-  inputs: 0,
   holding: false,
   brewing: false,
   smashedMs: 0,
@@ -84,11 +80,9 @@ export const advance = (
 
   brew.brewing = live && pressed && brew.smashedMs === 0;
   if (live && pressed && !brew.holding) {
-    brew.inputs += 1;
     brew.holding = true;
   }
   if (!pressed && brew.holding) {
-    brew.inputs += 1;
     brew.holding = false;
     // Letting go pours: whatever whole cups are in the pot are banked.
     const cups = Math.floor(brew.pot);

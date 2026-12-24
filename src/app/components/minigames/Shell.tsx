@@ -164,7 +164,7 @@ export default function Shell({ gameId, onClose, onReact }: ShellProps) {
     scoreRef.current = score;
   }, []);
 
-  const finish = useCallback(async (score: number, inputs: number): Promise<void> => {
+  const finish = useCallback(async (score: number): Promise<void> => {
     if (finishedRef.current) return;
     finishedRef.current = true;
     scoreRef.current = score;
@@ -172,7 +172,7 @@ export default function Shell({ gameId, onClose, onReact }: ShellProps) {
     const response = await fetch("/api/play", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phase: "finish", score, inputs }),
+      body: JSON.stringify({ phase: "finish", score }),
     }).catch(() => null);
     if (response?.ok) {
       const body = (await response.json()) as Scored;
@@ -181,13 +181,11 @@ export default function Shell({ gameId, onClose, onReact }: ShellProps) {
       const body = (await response?.json().catch(() => null)) as { error?: string; reason?: string } | null;
       setResult({
         error:
-          body?.error === "implausible"
-            ? "That run didn't look right — the score wasn't counted."
-            : body?.reason === "COOLDOWN_GLOBAL" || body?.reason === "COOLDOWN_CARETAKER"
-              ? "Makoto is worn out from playing — the joy didn't count this time."
-              : body?.error === "no_session"
-                ? "The game session expired before the result arrived."
-                : "The result couldn't be recorded.",
+          body?.reason === "COOLDOWN_GLOBAL" || body?.reason === "COOLDOWN_CARETAKER"
+            ? "Makoto is worn out from playing — the joy didn't count this time."
+            : body?.error === "no_session"
+              ? "The game session expired before the result arrived."
+              : "The result couldn't be recorded.",
       });
     }
     setPhase("done");

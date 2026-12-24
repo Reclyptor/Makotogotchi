@@ -24,7 +24,6 @@ export default function DustDash({ sheet, reportScore, finish }: GameProps) {
     if (!canvas || !ctx) return;
 
     let score = 0;
-    let inputs = 0;
     let petY = GROUND_Y;
     let petVy = 0;
     let bunnies: Bunny[] = [];
@@ -34,7 +33,6 @@ export default function DustDash({ sheet, reportScore, finish }: GameProps) {
 
     const jump = (): void => {
       if (!armed()) return;
-      inputs += 1;
       if (petY >= GROUND_Y) petVy = JUMP_VELOCITY;
     };
     const onKey = (event: KeyboardEvent): void => {
@@ -92,7 +90,7 @@ export default function DustDash({ sheet, reportScore, finish }: GameProps) {
 
       if (!alive || elapsed >= RUN_MS) {
         stop();
-        finish(score, inputs);
+        finish(score);
       }
     });
 

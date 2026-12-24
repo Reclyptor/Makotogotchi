@@ -54,7 +54,6 @@ export default function TeaParty({ sheet, reportScore, finish }: GameProps) {
     if (!canvas || !ctx) return;
 
     let table: Table = createTable(Math.random);
-    let inputs = 0;
     let elapsed = 0;
     // Each kind of feedback keeps its own clock, so one never cuts another short.
     let servedFlash = { seat: -1, ms: 0 };
@@ -64,7 +63,6 @@ export default function TeaParty({ sheet, reportScore, finish }: GameProps) {
 
     const attempt = (seat: number): void => {
       if (!armed()) return;
-      inputs += 1;
       const result = serve(table, seat);
       table = result.table;
       switch (result.outcome.kind) {
@@ -212,7 +210,7 @@ export default function TeaParty({ sheet, reportScore, finish }: GameProps) {
 
       if (elapsed >= RUN_MS) {
         stop();
-        finish(table.served, inputs);
+        finish(table.served);
       }
     });
 

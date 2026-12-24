@@ -11,8 +11,7 @@ import { drawFrame, drawFrameAnchored, GAME_H, GAME_W, startGameLoop } from "./e
 import type { GameProps } from "./types";
 
 const RUN_MS = 25_000;
-// Eight on screen at once caps the pop rate well under the server's 3/s
-// envelope even for a perfect player.
+// Eight on screen at once caps how fast a perfect player can pop.
 const MAX_BUBBLES = 8;
 const BURST_FRAME_MS = 120; // bubblePop1 then bubblePop2, each this long
 const BURST_SIZE = 20;
@@ -31,7 +30,6 @@ export default function BubblePop({ sheet, reportScore, finish }: GameProps) {
     if (!canvas || !ctx) return;
 
     let score = 0;
-    let inputs = 0;
     let elapsed = 0;
     let bubbles: Floating[] = [];
     let bursts: Burst[] = [];
@@ -45,11 +43,8 @@ export default function BubblePop({ sheet, reportScore, finish }: GameProps) {
       reportScore(score);
     };
 
-    // Every pointerdown counts as an input even on a miss, which keeps the
-    // recorded inputs ≥ score for the server's plausibility check.
     const onPointerDown = (event: PointerEvent): void => {
       if (!armed()) return;
-      inputs += 1;
       const rect = canvas.getBoundingClientRect();
       const tapX = ((event.clientX - rect.left) / rect.width) * GAME_W;
       const tapY = ((event.clientY - rect.top) / rect.height) * GAME_H;
@@ -60,7 +55,6 @@ export default function BubblePop({ sheet, reportScore, finish }: GameProps) {
       if (event.code !== "Space") return;
       event.preventDefault();
       if (!armed()) return;
-      inputs += 1;
       let best = -1;
       for (let i = 0; i < bubbles.length; i += 1) {
         if (best === -1 || bubbles[i]!.y < bubbles[best]!.y) best = i;
@@ -113,7 +107,7 @@ export default function BubblePop({ sheet, reportScore, finish }: GameProps) {
 
       if (elapsed >= RUN_MS) {
         stop();
-        finish(score, inputs);
+        finish(score);
       }
     });
 

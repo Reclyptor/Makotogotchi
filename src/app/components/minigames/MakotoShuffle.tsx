@@ -3,6 +3,8 @@
 // Makoto Shuffle: the shell game. Makoto sits under one of three overturned
 // bowls, they swap in pairs, and the player picks. Every round adds a swap and
 // tightens the pace; a wrong pick ends the run, so the tension is cumulative.
+// There is no round cap. Sitting on the pick for 15 seconds also ends the run,
+// with the score kept.
 // The bowls are the atlas's food bowl, flipped.
 
 import { useEffect, useRef } from "react";
@@ -10,8 +12,7 @@ import type { FrameName } from "@/game/atlas.generated";
 import { drawFrameAnchored, drawFrameFlipped, GAME_H, GAME_W, startGameLoop } from "./engine";
 import type { GameProps } from "./types";
 
-const RUN_MS = 80_000; // hard stop, comfortably inside the session's lifetime
-const MAX_ROUNDS = 12;
+const IDLE_CUTOFF_MS = 15_000; // no pick this long ends the run
 
 const SLOT_X = [62, 130, 198] as const;
 const FLOOR_Y = 100;
@@ -43,8 +44,6 @@ export default function MakotoShuffle({ sheet, reportScore, finish }: GameProps)
     if (!canvas || !ctx) return;
 
     let score = 0;
-    let inputs = 0;
-    let elapsed = 0;
     let round = 1;
     let stage: Stage = "peek";
     let stageMs = 0;
@@ -89,7 +88,6 @@ export default function MakotoShuffle({ sheet, reportScore, finish }: GameProps)
 
     const pick = (slot: number): void => {
       if (stage !== "choose" || !armed()) return;
-      inputs += 1;
       picked = bowls.findIndex((bowl) => bowl.slot === slot);
       correct = picked === hiding;
       if (correct) {
@@ -131,7 +129,6 @@ export default function MakotoShuffle({ sheet, reportScore, finish }: GameProps)
     startRound();
 
     const { stop, armed } = startGameLoop((dtMs) => {
-      elapsed += dtMs;
       stageMs += dtMs;
 
       // Advance the round's state machine.
@@ -146,13 +143,18 @@ export default function MakotoShuffle({ sheet, reportScore, finish }: GameProps)
         bowls[a]!.slot = swapFrom[1];
         bowls[b]!.slot = swapFrom[0];
         nextSwap();
+      } else if (stage === "choose" && stageMs >= IDLE_CUTOFF_MS) {
+        // Stage time is time spent waiting on the pick; a pick leaves the stage.
+        stop();
+        finish(score);
+        return;
       } else if (stage === "reveal" && stageMs >= REVEAL_MS) {
-        if (correct && round < MAX_ROUNDS) {
+        if (correct) {
           round += 1;
           startRound();
         } else {
           stop();
-          finish(score, inputs);
+          finish(score);
           return;
         }
       }
@@ -209,11 +211,6 @@ export default function MakotoShuffle({ sheet, reportScore, finish }: GameProps)
       if (stage === "choose") {
         ctx.fillStyle = "#fff261";
         ctx.fillText("which bowl?", GAME_W / 2 - 32, 14);
-      }
-
-      if (elapsed >= RUN_MS) {
-        stop();
-        finish(score, inputs);
       }
     });
 

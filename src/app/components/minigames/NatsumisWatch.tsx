@@ -46,7 +46,6 @@ export default function NatsumisWatch({ sheet, reportScore, finish }: GameProps)
     if (!canvas || !ctx) return;
 
     let score = 0;
-    let inputs = 0;
     let elapsed = 0;
     let petX = START_X;
     let phase: "away" | "turn" | "watch" = "away";
@@ -55,11 +54,9 @@ export default function NatsumisWatch({ sheet, reportScore, finish }: GameProps)
     let caughtMs = 0;
     let cheerMs = 0;
     let walkMs = 0;
-    // The raw press, and whether it has been counted: a press begun during the
-    // pre-roll still moves Makoto the moment the count ends, and still counts
-    // exactly one input — but not a countdown's worth of free ones.
+    // The raw press: one begun during the pre-roll still moves Makoto the
+    // moment the count ends.
     let pressed = false;
-    let counted = false;
 
     const press = (): void => {
       pressed = true;
@@ -91,11 +88,6 @@ export default function NatsumisWatch({ sheet, reportScore, finish }: GameProps)
       cheerMs = Math.max(0, cheerMs - dtMs);
 
       const live = armed();
-      if (!pressed) counted = false;
-      else if (live && !counted) {
-        inputs += 1;
-        counted = true;
-      }
 
       // Her cycle runs whether or not Makoto moves — the rhythm is the level.
       if (phaseMs >= phaseFor) {
@@ -169,7 +161,7 @@ export default function NatsumisWatch({ sheet, reportScore, finish }: GameProps)
 
       if (elapsed >= RUN_MS) {
         stop();
-        finish(score, inputs);
+        finish(score);
       }
     });
 
