@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { MINIGAME_COUNTDOWN_MS, MINIGAMES, plausibleRun } from "@/sim/minigames";
 import { advance, APPROACH_MS, createBrew, MAX_POT, MS_PER_CUP, RUN_MS, SMASHED_MS, type Brew } from "./sneakyBrewRules";
 import { seeded } from "./testkit";
 import type { Rng } from "./types";
@@ -24,23 +23,20 @@ describe("the pot", () => {
     expect(hold(quiet(), MS_PER_CUP * (MAX_POT + 3), true, rng).pot).toBe(MAX_POT);
   });
 
-  it("pours whole cups only, and counts the press and the release", () => {
+  it("pours whole cups only", () => {
     const rng = seeded(2);
     const brewed = hold(quiet(), MS_PER_CUP * 2.5, true, rng);
     const { brew, events } = advance(brewed, FRAME_MS, live(false), rng);
     expect(events).toEqual([{ kind: "poured", cups: 2 }]);
     expect(brew.score).toBe(2);
     expect(brew.pot).toBe(0);
-    expect(brew.inputs).toBe(2);
   });
 
   it("does not brew during the countdown, but a held press brews once it ends", () => {
     const rng = seeded(3);
     const counting = advance(quiet(), 0, { pressed: true, live: false }, rng).brew;
-    expect(counting.inputs).toBe(0);
     expect(counting.brewing).toBe(false);
     const armed = advance(counting, FRAME_MS, live(true), rng).brew;
-    expect(armed.inputs).toBe(1);
     expect(armed.brewing).toBe(true);
   });
 });
@@ -98,19 +94,15 @@ const perfectRun = (rng: Rng, frameMs: number): Brew => {
 };
 
 describe("a perfect run", () => {
-  // The bug players hit: the envelope was a hand estimate of one pot per round
-  // trip, so the best honest runs scored above it and were thrown out at
-  // finish as implausible. The envelope is now read off these same rules, and
-  // a perfect player of them has to pass it.
-  it("is never caught, beats one pot per trip, and passes the server's envelope", () => {
-    const game = MINIGAMES.coffeerun;
+  // A perfect player brews nearly the whole run: Natsumi's walk-in is in plain
+  // view, so the fill rate is the only true limit on the score.
+  it("is never caught, beats one pot per trip, and is bounded only by the fill rate", () => {
     for (const frameMs of [1000 / 144, 1000 / 60, 1000 / 30, 50]) {
       for (let seed = 1; seed <= 100; seed++) {
         const brew = perfectRun(seeded(seed), frameMs);
         expect(brew.smashedMs).toBe(0);
         expect(brew.score).toBeGreaterThan(32);
-        expect(brew.score).toBeLessThanOrEqual(game.maxScore);
-        expect(plausibleRun(game, MINIGAME_COUNTDOWN_MS + RUN_MS, brew.score, brew.inputs)).toBe(true);
+        expect(brew.score).toBeLessThanOrEqual(Math.floor(RUN_MS / MS_PER_CUP));
       }
     }
   });

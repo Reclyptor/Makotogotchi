@@ -1,12 +1,10 @@
 // The spectated minigame (SPEC §13.3). One run at a time — the spectacle is
-// the point. The client plays locally and reports; the server validates a
-// per-game plausibility envelope rather than simulating the game: a hard score
-// rate measured against real play time, an absolute ceiling, and an input floor
-// per point. How *long* a run took bounds only this session's lifetime, never
-// the result. The result feeds PLAY through the ordinary care path with a
-// performance multiplier.
-// Which game is being played is fixed at start and stored server-side, so a
-// client cannot start a cheap envelope and finish an expensive one.
+// the point. The client plays locally and reports, and its score is taken as
+// given: there is no ceiling, so a great run is always paid and always offered
+// to the records. The result feeds PLAY through the ordinary care path with a
+// performance multiplier. Which game is being played is fixed at start and
+// stored server-side, so the event and the records name the game that was
+// actually opened.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { deepStillnessDays, stageOf } from "@/sim/model";
@@ -15,7 +13,7 @@ import { db } from "@/server/db/client";
 import { key, redis } from "@/server/redis/client";
 import { runtime } from "@/server/runtime";
 import { canPerform } from "@/sim/validate";
-import { MINIGAME_COUNTDOWN_MS, MINIGAME_IDS, MINIGAMES, plausibleRun, type MinigameId } from "@/sim/minigames";
+import { MINIGAME_COUNTDOWN_MS, MINIGAME_IDS, MINIGAMES, type MinigameId } from "@/sim/minigames";
 import { quirks } from "@/sim/quirks";
 import { QUIRK_FAVORITE_GAME_COIN_PERCENT } from "@/sim/economy";
 import { anonymousName, creditCoins, nicknameMap, recordContribution } from "@/server/social";
@@ -30,15 +28,21 @@ import type { EngineMessage } from "@/server/engine/messages";
 export const dynamic = "force-dynamic";
 
 const SESSION_KEY = "minigame";
-const SESSION_SLACK_MS = 15_000;
+// Runs have no fixed length, so the session is not sized to one: it lives as
+// long as the run keeps sending its 2s score heartbeat, and a run that stops
+// (a closed tab, a crash) frees the room this long after its last one. Long
+// enough to ride out a backgrounded tab's throttled timers.
+const SESSION_IDLE_MS = 60_000;
+
+const scoreSchema = z.number().int().min(0);
 
 const bodySchema = z.union([
   z.object({ phase: z.literal("start"), game: z.enum(MINIGAME_IDS) }),
-  z.object({ phase: z.literal("score"), score: z.number().int().min(0).max(200) }),
-  z.object({ phase: z.literal("finish"), score: z.number().int().min(0).max(200), inputs: z.number().int().min(0).max(2000) }),
+  z.object({ phase: z.literal("score"), score: scoreSchema }),
+  z.object({ phase: z.literal("finish"), score: scoreSchema }),
 ]);
 
-type Session = { caretakerId: string; startedAtMs: number; game: MinigameId };
+type Session = { caretakerId: string; game: MinigameId };
 
 const publish = async (message: EngineMessage): Promise<void> => {
   await redis().publish(key("events"), JSON.stringify(message));
@@ -85,12 +89,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return withCookie(NextResponse.json({ error: "not_now", reason: verdict.reason }, { status: 409 }));
     }
     const game = MINIGAMES[parsed.data.game];
-    const session: Session = { caretakerId: identity.caretakerId, startedAtMs: Date.now(), game: game.id };
-    // The session has to outlive the pre-roll as well as the run itself
-    // (SPEC §13.3.1), or a slow game would expire before its own result — and
-    // since the envelope no longer judges duration, this TTL is the only thing
-    // a long honest run can still fall foul of. It is sized to outlast one.
-    const sessionTtlMs = MINIGAME_COUNTDOWN_MS + game.sessionLifetimeMs + SESSION_SLACK_MS;
+    const session: Session = { caretakerId: identity.caretakerId, game: game.id };
+    // The first heartbeat comes once play begins, so the opening lease has to
+    // cover the pre-roll (SPEC §13.3.1) on top of the idle window.
+    const sessionTtlMs = MINIGAME_COUNTDOWN_MS + SESSION_IDLE_MS;
     const claimed = await redis().set(sessionKey, JSON.stringify(session), "PX", sessionTtlMs, "NX");
     if (claimed !== "OK") {
       // A duplicate start from the same caretaker for the same game (a
@@ -137,6 +139,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   if (parsed.data.phase === "score") {
+    // Every heartbeat from the owner renews the lease, however long the run.
+    await redis().pexpire(sessionKey, SESSION_IDLE_MS);
     // At most one broadcast per 2s.
     const guard = await redis().set(key("minigame-score-guard"), "1", "PX", 2000, "NX");
     if (guard === "OK") {
@@ -151,15 +155,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return withCookie(NextResponse.json({ ok: true }));
   }
 
-  // finish — validate the game's envelope, then run PLAY with the earned
-  // multiplier.
+  // finish — run PLAY with the earned multiplier.
   await redis().del(sessionKey);
-  const elapsedMs = Date.now() - session.startedAtMs;
-  const { score, inputs } = parsed.data;
-  if (!plausibleRun(sessionGame, elapsedMs, score, inputs)) {
-    await endSpectacle();
-    return withCookie(NextResponse.json({ error: "implausible" }, { status: 422 }));
-  }
+  const { score } = parsed.data;
 
   // The game's id rides the event as itemId — injected here from the
   // server-side session, never from the client body — so the fold can match

@@ -1,4 +1,4 @@
-// Per-game high scores (SPEC §21.3): the best plausible finish per game, kept
+// Per-game high scores (SPEC §21.3): the best finish per game, kept
 // twice — once for the week, once for all time. Both scopes live in one
 // collection keyed by (gameId, scope, weekKey), where weekKey is "" for
 // all-time and the pet's ISO week otherwise. The weekly board needs no reset

@@ -134,7 +134,7 @@ export type QuestFacts = {
   feeds: number;
   /** Distinct caretakers who performed any care today. */
   caretakers: number;
-  /** Combined score of today's plausible minigame finishes. */
+  /** Combined score of today's minigame finishes. */
   minigameScore: number;
   /** The lowest of the four meters, as a percentage. */
   lowestMeterPercent: number;

@@ -1,11 +1,13 @@
-// The play route's finish phase against real Mongo and Redis (SPEC §16.4): the
-// event it appends names the game from the server-side session (SPEC §13.3),
-// and the response carries what the reducer restored beside joy.
+// The play route against real Mongo and Redis (SPEC §16.4): the event a finish
+// appends names the game from the server-side session (SPEC §13.3), the
+// response carries what the reducer restored beside joy, scores are taken
+// uncapped, and the score heartbeat keeps the session alive.
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { closeDb, db } from "@/server/db/client";
 import { closeRedis, key, redis } from "@/server/redis/client";
+import { records } from "@/server/records";
 import { eventsSince } from "@/server/db/repository";
 import { PetEngine } from "@/server/engine/engine";
 import { CARETAKER_COOKIE, cookieFor } from "@/server/identity";
@@ -34,23 +36,27 @@ const advanceClockTicks = (ticks: number): void => {
   fakeNowMs += ticks * TICK_SECONDS * 1000;
 };
 
-/** Plant the session `start` would have written, then post a plausible finish. */
-const finishRun = async (game: MinigameId): Promise<{ status: number; body: Record<string, unknown> }> => {
-  await redis().set(
-    key("minigame"),
-    JSON.stringify({ caretakerId: CARETAKER, startedAtMs: Date.now() - 20_000, game }),
-    "PX",
-    60_000,
-  );
+/** Plant the session `start` would have written for `caretakerId`. */
+const plantSession = async (game: MinigameId, ttlMs = 60_000, caretakerId = CARETAKER): Promise<void> => {
+  await redis().set(key("minigame"), JSON.stringify({ caretakerId, game }), "PX", ttlMs);
+};
+
+const post = async (body: unknown, caretakerId = CARETAKER): Promise<{ status: number; body: Record<string, unknown> }> => {
   const request = new NextRequest("http://localhost/api/play", {
     method: "POST",
-    headers: { cookie: `${CARETAKER_COOKIE}=${cookieFor(CARETAKER)}`, "content-type": "application/json" },
-    // `minigame` is not part of the body schema, so a client naming a game
-    // here must change nothing.
-    body: JSON.stringify({ phase: "finish", score: SCORE, inputs: 20, minigame: "natsumi" }),
+    headers: { cookie: `${CARETAKER_COOKIE}=${cookieFor(caretakerId)}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
   });
   const response = await POST(request);
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+};
+
+/** Plant a session, then post its finish. */
+const finishRun = async (game: MinigameId, score = SCORE): Promise<{ status: number; body: Record<string, unknown> }> => {
+  await plantSession(game);
+  // `minigame` is not part of the body schema, so a client naming a game here
+  // must change nothing.
+  return post({ phase: "finish", score, minigame: "natsumi" });
 };
 
 const lastCare = async () => {
@@ -107,5 +113,43 @@ describe("POST /api/play finish", () => {
     expect(status).toBe(200);
     expect(await lastCare()).toMatchObject({ itemId: "dustdash", minigame: "dustdash" });
     expect(body).not.toHaveProperty("bonus");
+  });
+
+  // The bug players hit: a run above a hand-estimated ceiling came back
+  // `implausible`, paid nothing, and never reached the records.
+  it("credits and records a score far above any old ceiling", async () => {
+    advanceClockTicks(60);
+    const huge = 5_000;
+    const { status, body } = await finishRun("simon", huge);
+    expect(status).toBe(200);
+    expect(body.score).toBe(huge);
+    expect(body.coins as number).toBeGreaterThanOrEqual(MINIGAMES.simon.coins(huge));
+    expect(await lastCare()).toMatchObject({ minigame: "simon", performance: 150 });
+    const board = await records(await db()).findOne({ gameId: "simon", scope: "alltime" });
+    expect(board?.score).toBe(huge);
+  });
+
+  it("still accepts a finish from a client that sends the retired inputs count", async () => {
+    advanceClockTicks(60);
+    await plantSession("wheelsprint");
+    const { status } = await post({ phase: "finish", score: SCORE, inputs: 3 });
+    expect(status).toBe(200);
+  });
+});
+
+describe("POST /api/play score heartbeat", () => {
+  it("renews the owner's session for as long as the run keeps reporting", async () => {
+    await plantSession("shuffle", 5_000);
+    const { status } = await post({ phase: "score", score: 40 });
+    expect(status).toBe(200);
+    expect(await redis().pttl(key("minigame"))).toBeGreaterThan(30_000);
+  });
+
+  it("does not let another caretaker keep someone else's session alive", async () => {
+    await plantSession("shuffle", 5_000);
+    const { status } = await post({ phase: "score", score: 40 }, "bystander");
+    expect(status).toBe(409);
+    expect(await redis().pttl(key("minigame"))).toBeLessThanOrEqual(5_000);
+    await redis().del(key("minigame"));
   });
 });
