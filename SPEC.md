@@ -2081,9 +2081,8 @@ it before it moves. The numerals are the Shell's, drawn over the canvas; the
 freeze belongs to the shared game loop, so no game implements its own.
 
 The constant lives in the shared roster module because both ends need it: the
-client paints the countdown, and the server subtracts it from the elapsed wall
-time before judging a run, so the pre-roll can never be spent as play time and
-the envelopes below keep meaning exactly what they meant before.
+client paints the countdown, and the server's game session has to outlive it,
+since the run's first score heartbeat only comes once play begins.
 
 ### 13.3.2 Natsumi
 
@@ -2134,8 +2133,8 @@ Watch is the same sausage the party is eating.
 under one in plain sight, the bowls drop, and then they swap in pairs — more
 swaps and faster ones every round — until the player picks the bowl Makoto is
 under. A correct pick is a point and the next round starts harder; a wrong
-pick ends the run, so the tension is cumulative rather than per-round. The run
-also ends at twelve rounds or eighty seconds, whichever comes first. It is the
+pick ends the run, so the tension is cumulative rather than per-round. There
+is no last round: the run goes on until the first wrong pick. It is the
 only game in the roster that asks the player to *track* rather than react,
 remember a sequence, or keep a beat.
 
@@ -2155,13 +2154,11 @@ machine on the floor and a pot worth nothing. One button, and the only
 question it ever asks is when to stop: the roster's only press-your-luck game.
 Natsumi only smashes a pot that is brewing the instant she arrives, and her
 walk-in is in plain view, so perfect play brews nearly the whole run and is
-bounded only by the fill rate. The envelope is therefore read off the rules
-themselves (`SNEAKY_BREW` in `src/sim/minigames.ts`: one cup per 700ms, so
-42 cups and 1000/700 cups per second), and the rules live in the pure module
+bounded only by the fill rate (`SNEAKY_BREW` in `src/sim/minigames.ts`: one
+cup per 700ms, so 42 cups in a run). The rules live in the pure module
 `sneakyBrewRules.ts`, where a test plays a perfect run across many seeds and
-frame rates and requires it to pass `plausibleRun`. The first envelope was a
-hand estimate of one pot per round trip (32 cups, 1.2 cups/s), so the best
-honest runs were rejected at finish and paid nothing.
+frame rates and checks that it is never caught and beats one pot per round
+trip.
 
 **Tea Party.** Guests around the table hold up what they want; serve the
 guest who wants the dish currently on the tray. A right guest is a point, a
@@ -2212,40 +2209,43 @@ rise**, so the foam covers the board evenly and nothing is ever half off the
 edge. **A tap pops the bubble nearest to it**, and no bubble is a tap target
 smaller than about 42 CSS px across: reaches overlap at that size, and the
 topmost bubble that happened to contain the tap is not the one the player was
-aiming at. How many bubbles appear, and how fast, is unchanged, so
-the score envelope is too — the fix makes bubbles reachable, not more
-numerous. The rules are a pure module (`bubblePopRules.ts`) with the
+aiming at. How many bubbles appear, and how fast, is unchanged — the fix
+makes bubbles reachable, not more numerous. The rules are a pure module (`bubblePopRules.ts`) with the
 randomness injected, and the stays-on-the-board rule is a property test.
 
-Each game is scored client-side but validated server-side against a
-**per-game plausibility envelope** (`src/sim/minigames.ts`: max score, max
-score per second, minimum inputs per point), because a fully authoritative
-implementation is disproportionate for a friends' toy while an unbounded
-client score is not acceptable either. The envelope judges *play* time: the
-server measures wall time from `start` and deducts the pre-roll (§13.3.1)
-before applying the rate ceiling. The chosen game is fixed at `start` and
-stored in the server's session, so a client cannot start a cheap envelope and
-finish an expensive one; per-game curves translate the score into the `PLAY`
-performance multiplier (50–150) and the coin payout.
+**Scores are uncapped, and the client is trusted.** Each game is scored
+client-side and the server takes the score as given: no maximum score, no
+score-per-second ceiling, no minimum input count, no minimum run length. This
+is a deliberate trade for a friends' toy. The server once validated each run
+against a hand-estimated per-game plausibility envelope, and those estimates
+were never checked against the games' rules. The best honest runs landed
+above them, came back `422 implausible`, paid nothing, and never reached the
+records (§21.3), and nobody could see it happening. Player experience wins
+over anti-cheat: a forged request can claim any score, coins and record, and
+that is accepted. The chosen game is still fixed at `start` and stored in the
+server's session, so the event, the payout curve and the records always name
+the game that was actually opened. Per-game curves translate the score into
+the `PLAY` performance multiplier, clamped to 50–150 because it bounds
+Makoto's joy rather than the score, and a coin payout that has no ceiling.
 
-**How long a run took is not part of the verdict**, and the omission is
-deliberate. Length was never evidence of cheating — the rate ceiling divides
-by play time, so every extra second *lowers* the score a run may claim, and
-`maxScore` bounds the total however much time is asserted. What a duration
-ceiling did catch was the opposite of a cheat: the client clock that stops a
-run undercounts the wall clock the server measures, because the shared loop
-clamps each frame's delta and `requestAnimationFrame` stalls outright in a
-backgrounded tab. The gap grows with the length of the run, and the longest
-run a game can produce is a *perfect* one — so the check rejected flawless
-play and essentially nothing else. Makoto Shuffle, whose twelve rounds are
-the roster's longest, rejected them reliably enough that its players learned
-to expect it.
+**The round-based games are endless.** Simon Squeaks, Makoto Shuffle and
+Natsumi Says have no last round and no run-wide time limit: each runs until
+the player's first mistake, and each already grows harder every round (a
+longer sequence, more and faster swaps, a window that tightens to 700ms).
+Natsumi Says ends on hesitation by its own rules. Simon Squeaks and Makoto
+Shuffle would otherwise wait for a press forever, so on the player's turn
+fifteen seconds with no press ends the run and keeps the score. The timer
+restarts on every press, so a long sequence is never cut off while the player
+is still pressing. The timed games keep their 20–35s runs, which are their
+design.
 
-Run length survives as `sessionLifetimeMs`: the TTL on the room's single game
-session, which is a bound on how long a crashed run may hold the slot and has
-no bearing on a result. It is therefore sized to comfortably outlast an honest
-run of each game rather than to sit just above one — generously so for the
-round-based games, whose length the player, not a timer, decides.
+**The game session has a sliding lease, not a fixed lifetime.** Runs have no
+fixed length, so the room's single session key cannot be sized to one.
+`start` claims it for the pre-roll plus a 60s idle window, and every 2s score
+heartbeat from its owner renews it to 60s. A run that stops reporting, such
+as a closed tab or a crash, frees the room a minute later, and the window is
+long enough to ride out a backgrounded tab's throttled timers. `finish`
+deletes the key.
 
 ---
 
@@ -2639,11 +2639,11 @@ localStorage unnecessary). Reduced motion skips particles as usual.
 
 ### 21.3 Per-Game Records (server + UI)
 
-A new Mongo collection `records` stores the best plausible finish per game
+A new Mongo collection `records` stores the best finish per game
 and scope: `{ gameId, scope: "alltime" | "weekly", weekKey, score,
 caretakerId, at }` with a unique index on `(gameId, scope, weekKey)` —
 `weekKey` is `""` for all-time and the ISO week (`YYYY-Www`, computed in
-the pet's timezone) for weekly. On a plausible `/api/play` finish, after
+the pet's timezone) for weekly. On every `/api/play` finish, after
 `creditCoins`, the route compares-and-swaps the two records (`findOneAndUpdate`
 with a `$lt` guard on score — atomic, no lock needed). A newly set record
 publishes a new `record` engine message `{ type: "record", game, scope,
@@ -2701,7 +2701,7 @@ Effects, all folded in the sim so every client and the server agree:
   state stream already carries).
 - **FEED with the disliked food**: ×0.75, and the client plays the
   `unhappyEat` frames instead of `eating`.
-- **Favorite minigame**: the coin payout for a plausible finish gains +25%
+- **Favorite minigame**: the coin payout for a finish gains +25%
   (rounded); the server computes this in `/api/play` from the same pure
   function.
 
@@ -2765,7 +2765,7 @@ timezone — picks from a table in `src/sim/quests.ts` (pure, tested):
 | Quest | Bar at the baseline community | Grows by | Measured by |
 | --- | --- | --- | --- |
 | Full bellies | every meter ≥ 70% at the evening check (1h before sleep) | nothing — a meter percentage has nothing to multiply | projection at the check tick |
-| Game night | combined minigame score ≥ 40 today | §23's care multiplier | sum of plausible finishes |
+| Game night | combined minigame score ≥ 40 today | §23's care multiplier | sum of finishes |
 | Many hands | ≥ `hands(P)` distinct caretakers perform care today | it *is* the hand count | distinct caretakerIds in today's care events |
 | Feast day | ≥ 10 FEEDs today | §23's care multiplier | count of FEED events |
 
@@ -4074,7 +4074,7 @@ two independent draws, exactly the `ambient.ts` shape: an odds draw against
 | Want | Fulfilled by | Weight |
 | --- | --- | --- |
 | `crave-food` — a specific food item | FEED with that `itemId` | 3 |
-| `play-game` — a specific minigame | a plausible finish of that game | 2 |
+| `play-game` — a specific minigame | a finish of that game | 2 |
 | `cuddle` | PET | 2 |
 | `dust-bath` | CLEAN | 2 |
 

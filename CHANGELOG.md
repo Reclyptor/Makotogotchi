@@ -66,14 +66,23 @@ minigame problems are fixed.
   wedge that read as a trunk. The pet's own mouth shows over the moustache on
   every pose, and the family wall's Sage portraits match (`da0bc4e`)
 - **The elder's and Sage's brows are white,** to match the beard (`da0bc4e`)
+- **Minigame scores are no longer capped.** A high score always counts: it is
+  paid, it moves Makoto's joy, and it goes on the weekly and all-time
+  records. Before, every game had a guessed ceiling on believable scores, and
+  the best runs landed above it, were rejected, paid nothing and were never
+  recorded (`2ac9ca0`)
+- **Simon Squeaks, Makoto Shuffle and Natsumi Says go on until the first
+  mistake,** with no last round and no time limit. In Simon and Shuffle,
+  fifteen seconds without a press on your turn ends the run, and the score is
+  kept (`3733e05`)
 
 ### Fixed
 
 - Sneaky Brew no longer throws away its best runs. The server's limit on a
   believable score was set for one pot per Natsumi visit, but a well-timed
   player brews almost the whole time, so any run above 32 cups was rejected
-  and paid nothing. The limit now comes from the brew rate itself (at most 42
-  cups in 30 seconds), and a test plays perfect runs against it (`d32388e`)
+  and paid nothing. The limit was first raised to the brew rate (`d32388e`),
+  then removed with every other minigame cap (`2ac9ca0`)
 - A streak is not broken by the day of stillness: a pet-day the second day of
   meditation overlaps is skipped, neither breaking a streak nor adding to it
   (`6076beb`)
