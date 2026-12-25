@@ -61,7 +61,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          platforms: linux/amd64,linux/arm64
+          # Every cluster node is amd64. The emulated arm64 leg only added build
+          # time and once hung on `npm ci` for four hours, blocking a deploy.
+          platforms: linux/amd64
 
       - name: Generate Artifact Attestation
         if: github.event_name != 'pull_request'

@@ -2479,7 +2479,8 @@ complete until all of them pass**, and nothing is committed in a broken state.
 - `ci.yml`: typecheck · lint · unit · integration · E2E, on PR and on push to
   `master`.
 - `docker-publish.yml`: builds and pushes `ghcr.io/reclyptor/makotogotchi`
-  tagged `latest` and by SHA, multi-arch (`linux/amd64,linux/arm64`), with
+  tagged `latest` and by SHA, `linux/amd64` only (every cluster node is amd64;
+  the emulated arm64 build was dropped after it hung on `npm ci`), with
   GitHub Actions layer caching and build-provenance attestation. Mirrors the
   SERAUI workflow, which is the established convention for this cluster.
 
