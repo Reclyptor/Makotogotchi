@@ -48,7 +48,7 @@ export const HOLIDAY_COPY: Record<HolidayId, HolidayCopy> = {
     dressedUp: (petName) => `${petName} is wearing a Santa suit for Christmas!`,
   },
   newYear: {
-    name: "New Year's Day",
+    name: "New Year's",
     themeColor: "#070b24",
     icon: "🎆",
     caption: "🎆 Happy New Year!",

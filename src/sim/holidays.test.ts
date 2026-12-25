@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { daysFromCivil, petClock } from "./clock";
-import { fireworksAt, HOLIDAYS, holidayOn, isHolidayId } from "./holidays";
+import { fireworksAt, HOLIDAYS, holidayOn, holidaysOn, isHolidayId } from "./holidays";
 
 const ZONE = "America/Chicago";
 
@@ -73,7 +73,7 @@ describe("the rest of the calendar", () => {
     expect(onDay(2024, 11, 21)).toBeNull();
   });
 
-  it("finds Christmas, New Year's Day and Valentine's Day every year", () => {
+  it("finds Christmas, New Year's and Valentine's Day every year", () => {
     for (const year of [2026, 2027, 2028, 2100]) {
       expect(onDay(year, 12, 25), `${year} Christmas`).toBe("christmas");
       expect(onDay(year, 1, 1), `${year} New Year`).toBe("newYear");
@@ -81,8 +81,18 @@ describe("the rest of the calendar", () => {
     }
   });
 
-  it("turns over at the year's end: Dec 31 is ordinary, Jan 1 is New Year's Day", () => {
-    expect(onDay(2026, 12, 31)).toBeNull();
+  it("keeps Christmas over Christmas Eve and Christmas Day", () => {
+    for (const year of [2026, 2027, 2100]) {
+      expect(onDay(year, 12, 23), `${year}-12-23`).toBeNull();
+      expect(onDay(year, 12, 24), `${year}-12-24`).toBe("christmas");
+      expect(onDay(year, 12, 25), `${year}-12-25`).toBe("christmas");
+      expect(onDay(year, 12, 26), `${year}-12-26`).toBeNull();
+    }
+  });
+
+  it("carries New Year's across the year's end, from New Year's Eve into Jan 1", () => {
+    expect(onDay(2026, 12, 30)).toBeNull();
+    expect(onDay(2026, 12, 31)).toBe("newYear");
     expect(onDay(2027, 1, 1)).toBe("newYear");
     expect(onDay(2027, 1, 2)).toBeNull();
   });
@@ -90,7 +100,15 @@ describe("the rest of the calendar", () => {
   it("is quiet on every other day of a year", () => {
     const first = daysFromCivil(2027, 1, 1);
     const named = Array.from({ length: 365 }, (_, i) => holidayOn(first + i)).filter((id) => id !== null);
-    expect(named).toEqual(["newYear", "valentines", "halloween", "thanksgiving", "christmas"]);
+    expect(named).toEqual(["newYear", "valentines", "halloween", "thanksgiving", "christmas", "christmas", "newYear"]);
+  });
+
+  it("never lets two holidays claim the same day", () => {
+    // holidayOn takes the first match, so an overlap would hide a holiday
+    // without an error anywhere.
+    for (let dayIndex = daysFromCivil(2026, 1, 1); dayIndex <= daysFromCivil(2100, 12, 31); dayIndex++) {
+      expect(holidaysOn(dayIndex).length, `day ${dayIndex}`).toBeLessThanOrEqual(1);
+    }
   });
 });
 

@@ -1,6 +1,7 @@
-// E2E for the winter holidays (SPEC §22.11): Thanksgiving, Christmas, New
-// Year's Day and Valentine's Day, each switched on by the pet's calendar alone,
-// and the fireworks that light the window at half past eleven on New Year's Eve.
+// E2E for the winter holidays (SPEC §22.11): Thanksgiving, Christmas (Dec 24–25),
+// New Year's (Dec 31–Jan 1) and Valentine's Day, each switched on by the pet's
+// calendar alone, and the fireworks that light the window at half past eleven
+// on New Year's Eve.
 // The browser's clock is pinned in the pet's zone (see holiday-clock.ts).
 //
 // What the DOM can say is asserted here: the root's attribute, the caption, the
@@ -16,11 +17,11 @@ import type { HolidayId } from "@/sim/holidays";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const HOLIDAYS = [
-  { id: "thanksgiving", year: 2026, month: 11, day: 26 },
-  { id: "christmas", year: 2026, month: 12, day: 25 },
-  { id: "newYear", year: 2027, month: 1, day: 1 },
-  { id: "valentines", year: 2027, month: 2, day: 14 },
-] as const satisfies readonly { id: HolidayId; year: number; month: number; day: number }[];
+  { id: "thanksgiving", year: 2026, month: 11, day: 26, days: 1 },
+  { id: "christmas", year: 2026, month: 12, day: 24, days: 2 },
+  { id: "newYear", year: 2026, month: 12, day: 31, days: 2 },
+  { id: "valentines", year: 2027, month: 2, day: 14, days: 1 },
+] as const satisfies readonly { id: HolidayId; year: number; month: number; day: number; days: number }[];
 
 
 const dir = (testInfo: TestInfo): string => process.env.E2E_SCREENSHOT_DIR ?? testInfo.outputDir;
@@ -58,7 +59,7 @@ const countPixels = (page: Page, colours: readonly (readonly number[])[]): Promi
     { wanted: colours as number[][], glass: GLASS_AT },
   );
 
-for (const { id, year, month, day } of HOLIDAYS) {
+for (const { id, year, month, day, days } of HOLIDAYS) {
   test.describe(id, () => {
     const copy = HOLIDAY_COPY[id];
 
@@ -76,9 +77,17 @@ for (const { id, year, month, day } of HOLIDAYS) {
       await page.screenshot({ path: `${dir(testInfo)}/${id}-ui.png`, fullPage: true });
     });
 
+    test("keeps its dress on every day it covers", async ({ page, request }) => {
+      const noon = instantIn(await petZone(request), year, month, day, 12).getTime();
+      for (let covered = 0; covered < days; covered++) {
+        await openAt(page, new Date(noon + covered * DAY_MS));
+        await expect(page.locator("html")).toHaveAttribute("data-holiday", id);
+      }
+    });
+
     test("is an ordinary day the day before and the day after", async ({ page, request }) => {
       const noon = instantIn(await petZone(request), year, month, day, 12).getTime();
-      for (const offset of [-DAY_MS, DAY_MS]) {
+      for (const offset of [-DAY_MS, days * DAY_MS]) {
         await openAt(page, new Date(noon + offset));
         await expect(page.locator("html")).not.toHaveAttribute("data-holiday", /.+/);
         await expect(page.getByText(copy.caption)).toHaveCount(0);
@@ -89,13 +98,14 @@ for (const { id, year, month, day } of HOLIDAYS) {
 }
 
 test.describe("New Year's Eve", () => {
-  test("lights the window with fireworks at 23:30, in the ordinary room", async ({ page, request }, testInfo) => {
+  test("lights the window with fireworks at 23:30, in the New Year's room", async ({ page, request }, testInfo) => {
     const palette = holidayScene("newYear").window.fireworks!;
     await openAt(page, instantIn(await petZone(request), 2026, 12, 31, 23, 30));
 
-    // Dec 31 is not a holiday: no theme, no caption, no costume — just the sky.
-    await expect(page.locator("html")).not.toHaveAttribute("data-holiday", /.+/);
-    await expect(page.getByText(HOLIDAY_COPY.newYear.caption)).toHaveCount(0);
+    // New Year's Eve is already New Year's: the theme and caption are up, and
+    // the sky is lit on top of them.
+    await expect(page.locator("html")).toHaveAttribute("data-holiday", "newYear");
+    await expect(page.getByText(HOLIDAY_COPY.newYear.caption)).toBeVisible();
     await expect.poll(() => countPixels(page, palette), { timeout: 20_000 }).toBeGreaterThan(0);
     await keepWindow(page, testInfo, "nye-fireworks-window.png");
     await page.locator("canvas").first().screenshot({ path: `${dir(testInfo)}/nye-room.png` });
