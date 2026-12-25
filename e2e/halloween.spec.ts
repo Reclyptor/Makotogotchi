@@ -9,7 +9,7 @@
 // human to look at — set E2E_SCREENSHOT_DIR to keep the screenshots there.
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { instantIn, petZone } from "./holiday-clock";
+import { instantIn, openAt, petZone } from "./holiday-clock";
 
 const YEAR = 2026;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -17,15 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The instant at which the pet's wall clock reads Oct 31, `hour`:`minute`. */
 const halloweenAt = (zone: string, hour: number, minute = 0): Date => instantIn(zone, YEAR, 10, 31, hour, minute);
 
-// The atlas decodes after first paint and nothing in the DOM says when.
-const ATLAS_SETTLE_MS = 2000;
 
-const open = async (page: Page, at: Date): Promise<void> => {
-  await page.clock.setFixedTime(at);
-  await page.goto("/");
-  await expect(page.getByRole("status")).toHaveText(/live/, { timeout: 15_000 });
-  await page.waitForTimeout(ATLAS_SETTLE_MS);
-};
 
 // The room's logical size and where its window sits in it (backdrop/compose.ts).
 const ROOM = { width: 260, height: 200 } as const;
@@ -53,7 +45,7 @@ const keepWindow = async (page: Page, testInfo: TestInfo, name: string): Promise
 
 test.describe("Halloween", () => {
   test("greets the room all day, in costume", async ({ page, request }, testInfo) => {
-    await open(page, halloweenAt(await petZone(request), 12));
+    await openAt(page, halloweenAt(await petZone(request), 12));
 
     await expect(page.getByText("🎃 Happy Halloween!")).toBeVisible();
     await expect(page.getByText(/Out at/)).toHaveCount(0);
@@ -62,7 +54,7 @@ test.describe("Halloween", () => {
   });
 
   test("dresses the whole page, and leaves the care buttons their names", async ({ page, request }, testInfo) => {
-    await open(page, halloweenAt(await petZone(request), 12));
+    await openAt(page, halloweenAt(await petZone(request), 12));
 
     await expect(page.locator("html")).toHaveAttribute("data-holiday", "halloween");
     const feed = page.getByRole("button", { name: /^Feed/ });
@@ -82,7 +74,7 @@ test.describe("Halloween", () => {
     // The moon and the bats are the night segment's (23:00 on), so a screenshot
     // before it would only show dusk.
     test("keeps the greeting and the costume late at night, with the night sky in the window", async ({ page, request }, testInfo) => {
-      await open(page, halloweenAt(await petZone(request), 23, 30));
+      await openAt(page, halloweenAt(await petZone(request), 23, 30));
 
       await expect(page.getByText("🎃 Happy Halloween!")).toBeVisible();
       await keep(page, testInfo, "night");
@@ -95,7 +87,7 @@ test.describe("Halloween", () => {
     ["the day after", DAY_MS],
   ] as const) {
     test(`is an ordinary day ${label}`, async ({ page, request }) => {
-      await open(page, new Date(halloweenAt(await petZone(request), 12).getTime() + offset));
+      await openAt(page, new Date(halloweenAt(await petZone(request), 12).getTime() + offset));
 
       await expect(page.locator("html")).not.toHaveAttribute("data-holiday", /.+/);
       await expect(page.getByText("🎃 Happy Halloween!")).toHaveCount(0);

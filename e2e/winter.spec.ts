@@ -8,14 +8,12 @@
 // keep its screenshots, and the fireworks are read off the canvas's pixels.
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { instantIn, petZone } from "./holiday-clock";
+import { instantIn, openAt, petZone } from "./holiday-clock";
 import { holidayScene } from "@/game/scene/holidays";
 import { HOLIDAY_COPY } from "@/app/copy/holidays";
 import type { HolidayId } from "@/sim/holidays";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// The atlas decodes after first paint and nothing in the DOM says when.
-const ATLAS_SETTLE_MS = 2000;
 
 const HOLIDAYS = [
   { id: "thanksgiving", year: 2026, month: 11, day: 26 },
@@ -24,12 +22,6 @@ const HOLIDAYS = [
   { id: "valentines", year: 2027, month: 2, day: 14 },
 ] as const satisfies readonly { id: HolidayId; year: number; month: number; day: number }[];
 
-const open = async (page: Page, at: Date): Promise<void> => {
-  await page.clock.setFixedTime(at);
-  await page.goto("/");
-  await expect(page.getByRole("status")).toHaveText(/live/, { timeout: 15_000 });
-  await page.waitForTimeout(ATLAS_SETTLE_MS);
-};
 
 const dir = (testInfo: TestInfo): string => process.env.E2E_SCREENSHOT_DIR ?? testInfo.outputDir;
 
@@ -71,7 +63,7 @@ for (const { id, year, month, day } of HOLIDAYS) {
     const copy = HOLIDAY_COPY[id];
 
     test("dresses the whole page and greets the room all day", async ({ page, request }, testInfo) => {
-      await open(page, instantIn(await petZone(request), year, month, day, 12));
+      await openAt(page, instantIn(await petZone(request), year, month, day, 12));
 
       await expect(page.locator("html")).toHaveAttribute("data-holiday", id);
       await expect(page.getByText(copy.caption)).toBeVisible();
@@ -87,7 +79,7 @@ for (const { id, year, month, day } of HOLIDAYS) {
     test("is an ordinary day the day before and the day after", async ({ page, request }) => {
       const noon = instantIn(await petZone(request), year, month, day, 12).getTime();
       for (const offset of [-DAY_MS, DAY_MS]) {
-        await open(page, new Date(noon + offset));
+        await openAt(page, new Date(noon + offset));
         await expect(page.locator("html")).not.toHaveAttribute("data-holiday", /.+/);
         await expect(page.getByText(copy.caption)).toHaveCount(0);
         await expect(page.getByRole("button", { name: /^Feed/ })).toContainText("🍖");
@@ -99,7 +91,7 @@ for (const { id, year, month, day } of HOLIDAYS) {
 test.describe("New Year's Eve", () => {
   test("lights the window with fireworks at 23:30, in the ordinary room", async ({ page, request }, testInfo) => {
     const palette = holidayScene("newYear").window.fireworks!;
-    await open(page, instantIn(await petZone(request), 2026, 12, 31, 23, 30));
+    await openAt(page, instantIn(await petZone(request), 2026, 12, 31, 23, 30));
 
     // Dec 31 is not a holiday: no theme, no caption, no costume — just the sky.
     await expect(page.locator("html")).not.toHaveAttribute("data-holiday", /.+/);
@@ -113,7 +105,7 @@ test.describe("New Year's Eve", () => {
     const palette = holidayScene("newYear").window.fireworks!;
     const zone = await petZone(request);
     for (const [year, month, day, hour] of [[2026, 12, 31, 22], [2027, 1, 1, 1]] as const) {
-      await open(page, instantIn(zone, year, month, day, hour, 30));
+      await openAt(page, instantIn(zone, year, month, day, hour, 30));
       await page.waitForTimeout(6_000);
       expect(await countPixels(page, palette), `${year}-${month}-${day} ${hour}:30`).toBe(0);
     }
@@ -139,7 +131,7 @@ test.describe("the holiday display fonts", () => {
       const { pathname } = new URL(request.url());
       if (/\.(woff2?|ttf|otf)$/.test(pathname)) fonts.add(pathname);
     });
-    await open(page, at);
+    await openAt(page, at);
     return fonts;
   };
 
