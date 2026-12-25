@@ -66,6 +66,11 @@ minigame problems are fixed.
   wedge that read as a trunk. The pet's own mouth shows over the moustache on
   every pose, and the family wall's Sage portraits match (`da0bc4e`)
 - **The elder's and Sage's brows are white,** to match the beard (`da0bc4e`)
+- **Christmas covers Christmas Eve, and New Year's covers New Year's Eve.**
+  Christmas now runs December 24–25 and New Year's December 31–January 1:
+  two days of the room, costume and dressed-up UI, with Makoto home and trips
+  closed on both. The fireworks still light the window from 23:00 to 01:00,
+  now over the New Year's room
 - **Minigame scores are no longer capped.** A high score always counts: it is
   paid, it moves Makoto's joy, and it goes on the weekly and all-time
   records. Before, every game had a guessed ceiling on believable scores, and

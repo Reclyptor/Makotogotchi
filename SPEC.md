@@ -3519,8 +3519,8 @@ change:
 | `valentines` | Feb 14 | black fedora, burgundy smoking jacket | brass mic stand |
 | `halloween` | Oct 31 | wizard hat and robe | wizard staff |
 | `thanksgiving` | the 4th Thursday of November | pilgrim hat, cranberry cape | harvest staff |
-| `christmas` | Dec 25 | Santa hat and coat | candy cane |
-| `newYear` | Jan 1 | party hat, midnight tuxedo | sparkler |
+| `christmas` | Dec 24–25 (Christmas Eve and Day) | Santa hat and coat | candy cane |
+| `newYear` | Dec 31–Jan 1 (New Year's Eve and Day) | party hat, midnight tuxedo | sparkler |
 
 New Year's Eve has fireworks too, below. Like venues (§22.8), a holiday is
 **presentation**: it is derived from the pet's calendar day, which every
@@ -3528,10 +3528,16 @@ client and the server already hold, and nothing about it enters `PetState` or
 the event log.
 
 **The calendar.** `src/sim/holidays.ts` holds `HOLIDAYS`, each an id with a
-rule: a fixed `{ month, day }`, or an nth weekday
+rule: a fixed `{ month, day, days? }`, or an nth weekday
 (`{ month: 11, weekday: 4, nth: 4 }` is the 4th Thursday of November, with
-Sunday 0). `holidayOn(dayIndex)` answers "which holiday is it" for the pet's
-`dayIndex` (§22.1) and is the only place that answers.
+Sunday 0). A fixed date lasts `days` days from its start (one if unset), and a
+span may cross the year end: New Year's is `{ month: 12, day: 31, days: 2 }`.
+`holidayOn(dayIndex)` answers "which holiday is it" for the pet's
+`dayIndex` (§22.1) and is the only place that answers. `holidaysOn` lists every
+match, and a test holds it to at most one on every day from 2026 to 2100, since
+an overlap would hide a holiday silently. Everything keyed on the day (home all
+day, the closed ballot and its refund, the once-a-day feed line) applies to
+each day of a longer holiday on its own.
 The index is epoch days, so `civilFromDays` (`clock.ts`) inverts
 `daysFromCivil` to read the month and day back. A holiday therefore starts and
 ends at the pet's midnight, wherever the viewer is.
@@ -3579,9 +3585,9 @@ status line is unchanged.
 **New Year's Eve's fireworks.** `fireworksAt(clock)` is true from 23:00 on
 Dec 31 until 01:00 on Jan 1, pet time. While it is, the window draws shells
 that rise and burst into fading sparks, in the New Year scene's
-`window.fireworks` palette; the room around them is the ordinary Dec 31 room
-until midnight and New Year's from then. It is a presentation moment, not a
-holiday day, so it rides the backdrop's key and not a holiday. Reduced motion
+`window.fireworks` palette; the room around them is New Year's, which covers
+both days. It is a presentation moment, not a holiday day, so it rides the
+backdrop's key and not a holiday. Reduced motion
 holds one burst, in the palette's first colour.
 
 **Fonts.** Each holiday's display face is declared in every page's stylesheet
