@@ -3,9 +3,10 @@ import { defineConfig } from "@playwright/test";
 // E2E infrastructure (SPEC §16.5): globalSetup boots dockerized Mongo/Redis
 // and hatches a pet; webServer runs the production build against them.
 //
-// PLAYWRIGHT_CHROME: NixOS cannot execute Playwright's downloaded chromium
-// (dynamic linking), so local runs point at the system Chrome via
-// `npm run test:e2e`. CI uses the default download.
+// Browsers: CI installs Playwright's Chromium. NixOS cannot run Playwright's
+// downloads, so `npm run test:e2e` runs Firefox from nixpkgs'
+// playwright-driver.browsers instead, pinned to a nixpkgs revision whose
+// playwright-driver matches @playwright/test exactly. Bump the two together.
 
 export const E2E = {
   appPort: 13100,
@@ -22,9 +23,6 @@ export default defineConfig({
   fullyParallel: false,
   use: {
     baseURL: `http://localhost:${E2E.appPort}`,
-    launchOptions: {
-      ...(process.env.PLAYWRIGHT_CHROME ? { executablePath: process.env.PLAYWRIGHT_CHROME } : {}),
-    },
   },
   webServer: {
     command: `node e2e/start-stack.mjs ${E2E.appPort}`,

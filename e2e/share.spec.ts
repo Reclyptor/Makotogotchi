@@ -22,8 +22,12 @@ test.describe("sharing a link", () => {
     await testInfo.attach("card", { body, contentType: "image/png" });
   });
 
-  test("the goal banner offers a share button that copies a link", async ({ browser }) => {
-    const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  test("the goal banner offers a share button that copies a link", async ({ browser, browserName }) => {
+    // Clipboard access is a permission only Chromium names; Firefox lets the
+    // page read back what it wrote without one.
+    const context = await browser.newContext({
+      permissions: browserName === "chromium" ? ["clipboard-read", "clipboard-write"] : [],
+    });
     const page = await context.newPage();
     await page.goto("/");
     await expect(page.getByRole("status")).toHaveText(/live/, { timeout: 15_000 });

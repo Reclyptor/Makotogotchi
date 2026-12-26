@@ -24,7 +24,7 @@
     "art:portrait": "node scripts/art/portrait.ts",
     "art:ancestors": "node scripts/art/ancestors.ts",
     "art:props": "node scripts/art/props.mjs",
-    "test:e2e": "npm run build && PLAYWRIGHT_CHROME=\"$(readlink -f /run/current-system/sw/bin/google-chrome 2>/dev/null || true)\" playwright test"
+    "test:e2e": "npm run build && PLAYWRIGHT_BROWSERS_PATH=\"$(nix build --no-link --print-out-paths github:NixOS/nixpkgs/f4a03c008967841f2a0b3cb7c436fc6fc31671f6#playwright-driver.browsers)\" playwright test --browser=firefox"
   },
   "dependencies": {
     "ioredis": "^6.0.0",
@@ -36,7 +36,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "26.2.0",
     "@types/pngjs": "^6.0.5",
